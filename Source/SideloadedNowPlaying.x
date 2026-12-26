@@ -67,7 +67,14 @@ static void YTMUUpdateNowPlayingInfo(YTPlayerViewController *playerViewControlle
     if (!YTMUIsEnabled()) return;
 
     void (^updateBlock)(void) = ^{
-        YTIPlayerResponse *playerData = playerViewController.playerResponse.playerData;
+        // YT Music 9.23 replaced playerResponse with contentPlayerResponse; probe before calling.
+        YTPlayerResponse *playerResponse = nil;
+        if ([playerViewController respondsToSelector:@selector(contentPlayerResponse)]) {
+            playerResponse = playerViewController.contentPlayerResponse;
+        } else if ([playerViewController respondsToSelector:@selector(playerResponse)]) {
+            playerResponse = playerViewController.playerResponse;
+        }
+        YTIPlayerResponse *playerData = playerResponse.playerData;
         YTIVideoDetails *videoDetails = playerData.videoDetails;
         if (!videoDetails) return;
 
