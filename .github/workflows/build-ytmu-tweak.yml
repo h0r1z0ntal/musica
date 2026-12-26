@@ -68,6 +68,13 @@ jobs:
           path: theos/
           key: ${{ steps.theos.outputs.cache-primary-key }}
 
+      # LiveContainer fix: Files cannot open .app, so also look in the app's Documents folder.
+      - name: Add Documents fallback for resources
+        run: |
+          f=main/Source/Utils/NSBundle+YTMU.m
+          perl -pi -e 's|tweakBundlePath \?: rootlessBundlePath\]|tweakBundlePath ?: ([NSFileManager.defaultManager fileExistsAtPath:[NSHomeDirectory() stringByAppendingPathComponent:\@"Documents/YTMusicUltimate.bundle"]] ? [NSHomeDirectory() stringByAppendingPathComponent:\@"Documents/YTMusicUltimate.bundle"] : rootlessBundlePath)]|' "$f"
+          grep -q 'Documents/YTMusicUltimate.bundle' "$f" || { echo "::error::Patch did not apply"; exit 1; }
+
       - name: Build Tweak
         env:
           SIDELOADING: ${{ inputs.sideloading && '1' || '0' }}
