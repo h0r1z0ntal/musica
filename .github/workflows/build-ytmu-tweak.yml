@@ -1,0 +1,92 @@
+name: Build YTMusicUltimate Tweak (LiveContainer)
+on:
+  workflow_dispatch:
+    inputs:
+      sideloading:
+        description: "Include sideloading login fixes"
+        default: true
+        type: boolean
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build rootless tweak
+    runs-on: macos-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout Main
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: main
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Dependencies
+        run: brew install make ldid
+
+      - name: Set PATH environment variables
+        run: |
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+          echo "THEOS=${{ github.workspace }}/theos" >> "$GITHUB_ENV"
+
+      - name: Restore Theos cache
+        id: theos
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: theos/
+          key: theos-344ee59-sdk-4e758fd-hardened-v1
+
+      - name: Setup Theos
+        if: steps.theos.outputs.cache-hit != 'true'
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: theos/theos
+          ref: 344ee5925df036dbd1312b783ad5a00d153c2445
+          path: theos
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Download iOS SDK
+        if: steps.theos.outputs.cache-hit != 'true'
+        run: |
+          git init --quiet sdks
+          cd sdks
+          git remote add origin https://github.com/theos/sdks.git
+          git sparse-checkout set --no-cone iPhoneOS16.5.sdk
+          git fetch --quiet --depth=1 --filter=tree:0 origin 4e758fde09452752d94494591eba65624e4aa56e
+          git checkout --quiet FETCH_HEAD
+          mv *.sdk "$THEOS/sdks"
+
+      # Saved before any build code runs, so the build cannot poison the cache files.
+      - name: Save Theos cache
+        if: steps.theos.outputs.cache-hit != 'true'
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: theos/
+          key: ${{ steps.theos.outputs.cache-primary-key }}
+
+      - name: Build Tweak
+        env:
+          SIDELOADING: ${{ inputs.sideloading && '1' || '0' }}
+        run: |
+          cd main
+          make clean package DEBUG=0 FINALPACKAGE=1 ROOTLESS=1 SIDELOADING="$SIDELOADING"
+
+      - name: Collect dylib, resources and deb
+        run: |
+          mkdir out
+          cp main/packages/*.deb out/
+          cp "$(find main/.theos/_ -name YTMusicUltimate.dylib | head -n 1)" out/
+          cp -R "$(find main/.theos/_ -type d -name YTMusicUltimate.bundle | head -n 1)" out/
+          otool -L out/YTMusicUltimate.dylib | tee links.txt
+          grep -q '@rpath/CydiaSubstrate' links.txt || { echo "::error::Substrate is not linked through @rpath"; exit 1; }
+
+      - name: Upload tweak
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: YTMusicUltimate-LiveContainer
+          path: out/
+          if-no-files-found: error
