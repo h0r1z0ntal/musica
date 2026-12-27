@@ -6,17 +6,32 @@ on:
         description: "Include sideloading login fixes"
         default: true
         type: boolean
+      runner:
+        description: "Build runner"
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
+          - macos-26
+          - macos-26-intel
 
 permissions: {}
 
 jobs:
   build:
     name: Build rootless tweak
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     permissions:
       contents: read
 
     steps:
+      - name: Select Xcode toolchain
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          xcrun clang --version
+
       - name: Checkout Main
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -37,7 +52,7 @@ jobs:
         uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
         with:
           path: theos/
-          key: theos-344ee59-sdk-4e758fd-hardened-v1
+          key: theos-${{ runner.arch }}-344ee59-sdk-4e758fd-hardened-v1
 
       - name: Setup Theos
         if: steps.theos.outputs.cache-hit != 'true'
@@ -80,7 +95,7 @@ jobs:
           SIDELOADING: ${{ inputs.sideloading && '1' || '0' }}
         run: |
           cd main
-          make clean package DEBUG=0 FINALPACKAGE=1 ROOTLESS=1 SIDELOADING="$SIDELOADING"
+          make clean package DEBUG=0 FINALPACKAGE=1 ROOTLESS=1 SDKVERSION=16.5 SIDELOADING="$SIDELOADING"
 
       - name: Collect dylib, resources and deb
         run: |
